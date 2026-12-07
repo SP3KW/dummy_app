@@ -1,0 +1,153 @@
+package pl.devopslab;
+
+import jakarta.annotation.Resource;
+import jakarta.enterprise.concurrent.ManagedScheduledExecutorService;
+import jakarta.json.*;
+import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.*;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.sql.*;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
+
+@WebServlet(urlPatterns={"/api/*","/health","/metrics"},loadOnStartup=1)
+public class Console extends HttpServlet {
+    @Resource(lookup="java:comp/DefaultManagedScheduledExecutorService")
+    private ManagedScheduledExecutorService scheduler;
+    private ScheduledFuture<?> timer;
+    private boolean initialized;
+    private final Deque<String> events = new ArrayDeque<>();
+    private String last = "Waiting for action", maintenanceError = "", databaseState = "";
+    private String release, warRelease;
+    private final AtomicLong logRuns = new AtomicLong(), workloadRuns = new AtomicLong(), errors = new AtomicLong();
+
+    @Override public void init() {
+        try (var in = Console.class.getResourceAsStream("/release.txt")) {
+            warRelease = new String(Objects.requireNonNull(in).readAllBytes(),StandardCharsets.UTF_8).strip();
+        } catch (IOException e) { throw new IllegalStateException("Cannot read embedded release"); }
+        release = warRelease;
+        note("Ready");
+        try {
+            String external = Files.readString(Database.path("APP_RELEASE_FILE")).strip();
+            if (!external.matches("[0-9]{1,6}(\\.[0-9]{1,6}){2}")) throw new IOException();
+            release = external;
+            if (!release.equals(warRelease)) note("Release mismatch: server " + release + ", WAR " + warRelease);
+        } catch (Exception ex) { note("Using embedded WAR release " + warRelease); }
+        timer = scheduler.scheduleWithFixedDelay(this::maintain,0,3,TimeUnit.SECONDS);
+    }
+    @Override public void destroy() { if (timer != null) timer.cancel(false); }
+    private synchronized void note(String message) {
+        events.addFirst(Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS) + "  " + message);
+        if (events.size() > 25) events.removeLast();
+    }
+    private synchronized void action(String message) { last = message; note(message); }
+    private synchronized void maintain() {
+        try (var db = Database.open()) {
+            if (!initialized) {
+                Database.reset(db);
+                initialized = true;
+                note("Dedicated workload table cleared at startup");
+            }
+            Database.expire(db).forEach((batch,count) -> action("Cleaned " + count + " rows from batch " + batch));
+            if (!maintenanceError.isEmpty()) note("Workload maintenance recovered");
+            maintenanceError = "";
+        } catch (Exception ex) {
+            String message = problem(ex);
+            if (!message.equals(maintenanceError)) { errors.incrementAndGet(); note("Workload maintenance: " + message); }
+            maintenanceError = message;
+        }
+    }
+    private static String problem(Exception ex) {
+        if (ex instanceof SQLException sql) {
+            String state = Objects.toString(sql.getSQLState(),"");
+            if (state.equals("42P01") || state.equals("3F000")) return "Required table or schema is missing";
+            if (state.equals("42501")) return "Database permission denied";
+            if (state.equals("55000")) return "Workload table ownership marker missing";
+            return "Database operation failed (SQLSTATE " + state + ")";
+        }
+        return "Check APP_DB_CONFIG, its format and file permissions";
+    }
+    private synchronized String probe() {
+        String status;
+        try (var db = Database.open()) {
+            Database.count(db,"SELECT 1");
+            status = "Connected";
+        } catch (Exception ex) { status = problem(ex); }
+        if (!status.equals(databaseState)) {
+            note("PostgreSQL: " + status);
+            if (!status.equals("Connected")) errors.incrementAndGet();
+            databaseState = status;
+        }
+        return status;
+    }
+    private static void json(HttpServletResponse res, JsonObjectBuilder body) throws IOException {
+        res.setContentType("application/json;charset=UTF-8");
+        res.getWriter().print(body.build());
+    }
+    @Override protected synchronized void doGet(HttpServletRequest req,HttpServletResponse res) throws IOException {
+        res.setHeader("Cache-Control","no-store");
+        if (req.getServletPath().equals("/metrics")) {
+            res.setContentType("text/plain; version=0.0.4; charset=UTF-8");
+            var out = res.getWriter();
+            out.println("devopslab_log_runs_total " + logRuns.get());
+            out.println("devopslab_workload_runs_total " + workloadRuns.get());
+            out.println("devopslab_errors_total " + errors.get());
+            try (var db = Database.open()) {
+                out.println("devopslab_active_workloads " + Database.count(db,"SELECT count(DISTINCT batch_id) FROM devops_lab.workload"));
+            } catch (Exception ex) { out.println("devopslab_active_workloads NaN"); }
+            return;
+        }
+        if (!req.getServletPath().equals("/health") && !"/status".equals(req.getPathInfo())) { res.sendError(404); return; }
+        String db = probe();
+        var body = Json.createObjectBuilder().add("application","Running").add("database",db);
+        if (req.getServletPath().equals("/health")) {
+            if (!db.equals("Connected")) res.setStatus(503);
+        } else {
+            var history = Json.createArrayBuilder();
+            events.forEach(history::add);
+            body.add("last",last).add("activity",history).add("release",release).add("warRelease",warRelease);
+        }
+        json(res,body);
+    }
+    @Override protected synchronized void doPost(HttpServletRequest req,HttpServletResponse res) throws IOException {
+        res.setHeader("Cache-Control","no-store");
+        if (!"/api".equals(req.getServletPath()) || req.getPathInfo()==null) { res.sendError(404); return; }
+        if (!"1".equals(req.getHeader("X-Lab-Action"))) { res.sendError(403); return; }
+        String op = req.getPathInfo();
+        String result;
+        try {
+            switch (op) {
+                case "/logs" -> { result = LogFiles.generate(); logRuns.incrementAndGet(); }
+                case "/delete" -> result = LogFiles.delete();
+                case "/alerts" -> {
+                    try (var db = Database.open()) { result = "Found " + Database.count(db,"SELECT COUNT(*) FROM public.alerts") + " alerts"; }
+                }
+                case "/workload" -> {
+                    if (!initialized) { maintain(); }
+                    if (!initialized) throw new IllegalStateException();
+                    UUID batch = UUID.randomUUID();
+                    try (var db = Database.open()) {
+                        int n = Database.insert(db,batch,Database.batchSize());
+                        workloadRuns.incrementAndGet();
+                        result = "Started batch " + batch + " · " + n + " rows · cleanup in about 60 seconds";
+                    }
+                }
+                default -> { res.sendError(404); return; }
+            }
+        } catch (Exception ex) {
+            errors.incrementAndGet();
+            res.setStatus(503);
+            if (op.equals("/logs") || op.equals("/delete"))
+                result = ex.getMessage()!=null && ex.getMessage().startsWith("Deleted ") ? ex.getMessage() : "Check APP_LOG_DIR and directory permissions";
+            else if (ex instanceof IllegalStateException) result = "Workload unavailable: " + maintenanceError;
+            else if (op.equals("/workload") && ex instanceof IllegalArgumentException) result = "Check APP_BATCH_SIZE and database configuration";
+            else result = problem(ex);
+        }
+        action(result);
+        json(res,Json.createObjectBuilder().add("message",result));
+    }
+}

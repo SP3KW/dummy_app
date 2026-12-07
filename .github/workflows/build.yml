@@ -1,0 +1,50 @@
+name: Build WAR
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: lab_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432/tcp
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Prepare isolated database
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGHOST: 127.0.0.1
+          PGDATABASE: lab_ci
+          PGUSER: postgres
+        run: |
+          psql -c 'CREATE ROLE lab_app LOGIN'
+          psql -f database/01-schema.sql
+          psql -v app_role=lab_app -f database/02-grants.sql
+          psql -f database/03-sample-alerts.sql
+          printf 'Host: 127.0.0.1\nPort: %s\nDatabase: lab_ci\nUser: postgres\nPassword: unused-ci-placeholder\n' "$PGPORT" > "$RUNNER_TEMP/lab.conf"
+      - name: Verify and package
+        env:
+          APP_DB_CONFIG: ${{ runner.temp }}/lab.conf
+          LAB_ISOLATED_DB_TEST: 'true'
+        run: |
+          java -version
+          ./mvnw -version
+          ./mvnw -B clean verify
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dummy-app
+          path: |
+            target/dummy-app.war
+            conf/release.txt
+          if-no-files-found: error
