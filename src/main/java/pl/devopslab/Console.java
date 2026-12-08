@@ -62,9 +62,13 @@ public class Console extends HttpServlet {
         }
     }
     private static String problem(Exception ex) {
+        if (ex instanceof Database.ConfigError) return ex.getMessage();
         if (ex instanceof SQLException sql) {
             String state = Objects.toString(sql.getSQLState(),"");
             if (state.equals("42P01") || state.equals("3F000")) return "Required table or schema is missing";
+            if (state.startsWith("28")) return "PostgreSQL rejected login: check credentials and pg_hba.conf";
+            if (state.startsWith("08")) return "Cannot connect to PostgreSQL: check Host, Port and server availability";
+            if (state.equals("3D000")) return "Configured database does not exist";
             if (state.equals("42501")) return "Database permission denied";
             if (state.equals("55000")) return "Workload table ownership marker missing";
             return "Database operation failed (SQLSTATE " + state + ")";
@@ -142,7 +146,8 @@ public class Console extends HttpServlet {
             errors.incrementAndGet();
             res.setStatus(503);
             if (op.equals("/logs") || op.equals("/delete"))
-                result = ex.getMessage()!=null && ex.getMessage().startsWith("Deleted ") ? ex.getMessage() : "Check APP_LOG_DIR and directory permissions";
+                result = ex instanceof Database.ConfigError || (ex.getMessage()!=null && ex.getMessage().startsWith("Deleted "))
+                    ? ex.getMessage() : "WildFly needs a writable, accessible directory at APP_LOG_DIR";
             else if (ex instanceof IllegalStateException) result = "Workload unavailable: " + maintenanceError;
             else if (op.equals("/workload") && ex instanceof IllegalArgumentException) result = "Check APP_BATCH_SIZE and database configuration";
             else result = problem(ex);

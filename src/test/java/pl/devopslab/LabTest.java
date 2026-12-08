@@ -11,14 +11,17 @@ class LabTest {
     @AfterEach void clear() { System.clearProperty("APP_LOG_DIR"); }
     @Test void configPreservesDelimitersAndSkipsComments() throws Exception {
         Path config = temp.resolve("example");
-        Files.writeString(config," #Postgres\nHost: db.example.invalid\nPort: 5433\nDatabase: lab\nUser: lab\nPassword: a:b #c\n");
+        Files.writeString(config,"\uFEFF #Postgres\nhOsT: db.example.invalid\nPort: 5433\nDatabase: lab\nUser: lab\nPassword: a:b #c\n");
         var fields = Database.parse(config);
         assertEquals("db.example.invalid",fields.get("Host"));
         assertEquals("a:b #c",fields.get("Password"));
     }
     @Test void incompleteConfigFails() throws Exception {
         Path config = Files.writeString(temp.resolve("example"),"Host: db\n");
-        assertThrows(java.io.IOException.class,()->Database.parse(config));
+        assertEquals("Missing field Port in APP_DB_CONFIG",
+            assertThrows(Database.ConfigError.class,()->Database.parse(config)).getMessage());
+        assertEquals("APP_DB_CONFIG points to a missing file",
+            assertThrows(Database.ConfigError.class,()->Database.parse(temp.resolve("missing"))).getMessage());
     }
     @Test void logsStayWithinDirectory() throws Exception {
         System.setProperty("APP_LOG_DIR",temp.toString());

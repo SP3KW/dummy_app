@@ -10,30 +10,60 @@ final class Database {
     static String setting(String name) {
         return System.getProperty(name, System.getenv(name));
     }
+    // Only messages created here are suitable for display. Driver and parser
+    // exceptions may contain values from the credentials file.
+    static final class ConfigError extends IOException {
+        ConfigError(String message) { super(message); }
+    }
+
     static Path path(String name) throws IOException {
         String value = setting(name);
-        if (value == null || value.isBlank()) throw new IOException("Missing " + name);
-        return Path.of(value);
+        if (value == null || value.isBlank())
+            throw new ConfigError("Set " + name + " in the WildFly service environment");
+        try {
+            return Path.of(value);
+        } catch (InvalidPathException ex) {
+            throw new ConfigError("Invalid path in " + name);
+        }
     }
+
     static Map<String,String> parse(Path path) throws IOException {
-        Map<String,String> fields = new HashMap<>();
-        for (String line : Files.readAllLines(path)) {
+        List<String> lines;
+        try {
+            lines = Files.readAllLines(path);
+        } catch (NoSuchFileException ex) {
+            throw new ConfigError("APP_DB_CONFIG points to a missing file");
+        } catch (AccessDeniedException ex) {
+            throw new ConfigError("WildFly needs read access to APP_DB_CONFIG and traversal of its parent directories");
+        } catch (java.nio.charset.CharacterCodingException ex) {
+            throw new ConfigError("Save APP_DB_CONFIG as UTF-8");
+        } catch (IOException ex) {
+            throw new ConfigError("Cannot read APP_DB_CONFIG as a regular file");
+        }
+        Map<String,String> fields = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        int number = 0;
+        for (String line : lines) {
+            number++;
+            if (number == 1 && line.startsWith("\uFEFF")) line = line.substring(1);
             line = line.strip();
             if (line.isEmpty() || line.startsWith("#")) continue;
             int split = line.indexOf(':');
-            if (split < 1) throw new IOException("Invalid database configuration");
+            if (split < 1) throw new ConfigError("Expected Key: value at line " + number + " of APP_DB_CONFIG");
             fields.put(line.substring(0,split).strip(), line.substring(split+1).strip());
         }
         for (String key : List.of("Host","Port","Database","User","Password"))
-            if (fields.getOrDefault(key,"").isBlank()) throw new IOException("Missing database field");
+            if (fields.getOrDefault(key,"").isBlank()) throw new ConfigError("Missing field " + key + " in APP_DB_CONFIG");
         return fields;
     }
+
     static Connection open() throws SQLException, IOException {
         var fields = parse(path("APP_DB_CONFIG"));
         PGSimpleDataSource ds = new PGSimpleDataSource();
         ds.setServerNames(new String[]{fields.get("Host")});
-        int port = Integer.parseInt(fields.get("Port"));
-        if (port < 1 || port > 65535) throw new IOException("Invalid database port");
+        int port;
+        try { port = Integer.parseInt(fields.get("Port")); }
+        catch (NumberFormatException ex) { throw new ConfigError("Port must be a number from 1 to 65535"); }
+        if (port < 1 || port > 65535) throw new ConfigError("Port must be a number from 1 to 65535");
         ds.setPortNumbers(new int[]{port});
         ds.setDatabaseName(fields.get("Database"));
         ds.setUser(fields.get("User"));

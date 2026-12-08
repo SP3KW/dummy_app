@@ -29,8 +29,7 @@ jobs:
           PGUSER: postgres
         run: |
           psql -c 'CREATE ROLE lab_app LOGIN'
-          psql -f database/01-schema.sql
-          psql -v app_role=lab_app -f database/02-grants.sql
+          psql -v app_role=lab_app -f database/install.psql
           psql -f database/03-sample-alerts.sql
           printf 'Host: 127.0.0.1\nPort: %s\nDatabase: lab_ci\nUser: postgres\nPassword: unused-ci-placeholder\n' "$PGPORT" > "$RUNNER_TEMP/lab.conf"
       - name: Verify and package

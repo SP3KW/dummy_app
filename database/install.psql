@@ -1,0 +1,20 @@
+\set ON_ERROR_STOP on
+\if :{?app_role}
+\else
+\prompt 'Login PostgreSQL z pola User w properties.conf: ' app_role
+\endif
+-- Fail before creating tables if the selected login does not exist.
+SELECT EXISTS (SELECT FROM pg_roles WHERE rolname=:'app_role' AND rolcanlogin) AS role_ok \gset
+\if :role_ok
+\else
+\echo 'Podana rola nie istnieje lub nie ma LOGIN. Sprawdz pole User i role w wybranej bazie.'
+DO $$ BEGIN RAISE EXCEPTION 'A login role from APP_DB_CONFIG is required'; END $$;
+\endif
+\ir 01-schema.sql
+\ir 02-grants.sql
+SELECT current_database() AS database, :'app_role' AS app_role,
+       has_table_privilege(:'app_role','public.alerts','SELECT') AS read_alerts,
+       has_table_privilege(:'app_role','devops_lab.workload','SELECT') AND
+       has_table_privilege(:'app_role','devops_lab.workload','INSERT') AND
+       has_table_privilege(:'app_role','devops_lab.workload','DELETE') AND
+       has_table_privilege(:'app_role','devops_lab.workload','TRUNCATE') AS workload_access;
