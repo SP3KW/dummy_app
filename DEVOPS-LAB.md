@@ -33,21 +33,7 @@ Wersję serwera bazy zwraca `SHOW server_version;`. Używaj Wrappera Maven 3.9.1
 
 ## 1. Przygotowanie bazy
 
-Poniżej `lab_training` i `lab_app` to przykłady. Podstaw istniejące wartości z konfiguracji. Wykonuj polecenia z katalogu projektu jako administrator PostgreSQL. Przy lokalnym uwierzytelnianiu peer uruchom psql jako systemowy użytkownik postgres. Pomiń krok tworzenia przy istniejącej bazie i roli.
-
-```sh
-psql -d postgres -v app_role=lab_app -v lab_db=lab_training -f database/00-provision.sql
-# Tylko dla nowej roli – wpisz hasło interaktywnie.
-psql -d postgres -c '\password lab_app'
-psql -d lab_training -f database/01-schema.sql
-psql -d lab_training -v app_role=lab_app -f database/02-grants.sql
-# Opcjonalnie, wyłącznie dla zgodnej tabeli demonstracyjnej
-psql -d lab_training -f database/03-sample-alerts.sql
-```
-
-Licznik wykonuje `SELECT COUNT(*) FROM public.alerts`. Istniejąca tabela może mieć własne kolumny. Opcjonalny seed zakłada kolumnę `message`. Skrypt 01 oznacza wyłącznie nowo utworzoną tabelę roboczą. Jeśli napotka istniejącą tabelę workload bez znacznika, wycofa transakcję.
-
-**Jedna instancja aplikacji ma wyłączne prawo do danych w `public.workload`.** Użyj oddzielnej bazy dla drugiej instancji. Po każdym starcie lub redeployu aplikacja sprawdza oznaczenie tabeli pod blokadą i wykonuje `TRUNCATE ONLY public.alerts, ONLY public.workload RESTRICT`, również dla jeszcze aktywnych paczek. Po niedostępności bazy ponawia inicjalizację przed przyjęciem nowego workloadu. Pozostałe tabele nie są objęte resetem. W czasie pracy paczki mają osobne UUID. Jedno polecenie INSERT atomowo zapisuje domyślnie 50 000 losowych rekordów. Zarządzany executor WildFly co 3 sekundy usuwa paczki, których wszystkie rekordy przekroczyły 60 sekund. Po awarii operacja SQL jest wycofywana przez PostgreSQL i sprzątanie jest ponawiane. Pole Activity pokazuje liczbę usuniętych rekordów i UUID.
+Wydania od 1.0.5 mają pełny instalator. Usuwa on całą bazę docelową i tworzy ją od początku. Użyj dedykowanej bazy i pobierz kopię danych, które chcesz zachować, przed wdrożeniem. Szczegóły uruchomienia jako administrator oraz sposób przygotowania roli LOGIN opisuje [README](README.md). Skrypt 01-schema.sql definiuje cały schemat; 02-grants.sql nadaje uprawnienia. Opcjonalne przykładowe alerty dodaje 03-sample-alerts.sql.
 
 ## 2. Konfiguracja WildFly na Rocky
 

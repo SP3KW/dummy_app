@@ -8,8 +8,10 @@ async function refresh() {
     if (!response.ok) throw new Error();
     const status = await response.json();
     if (version !== revision) return;
-    el('alertsResult').textContent = status.alertResult || '';
-    el('workloadResult').textContent = [status.workloadResult, status.maintenanceError].filter(Boolean).join(' · ');
+    for (const button of document.querySelectorAll('article button[data-op]')) {
+      const op = button.dataset.op;
+      el(op + 'Result').textContent = status.cards[op] || '';
+    }
     el('app').textContent = status.application;
     el('db').textContent = status.database;
     el('appDot').className = 'ok';
@@ -58,8 +60,7 @@ document.querySelectorAll('button').forEach(button => button.addEventListener('c
   ++revision;
   const display = text => {
     el('result').textContent = text;
-    const card = el(button.dataset.op + 'Result');
-    if (card) card.textContent = text;
+
   };
   const buttons = document.querySelectorAll('button');
   buttons.forEach(b => b.disabled = true);

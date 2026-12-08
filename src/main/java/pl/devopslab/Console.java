@@ -24,6 +24,18 @@ public class Console extends HttpServlet {
     private String last = "Waiting for action", maintenanceError = "", databaseState = "";
     private String release, warRelease;
     private String alertResult = "", workloadResult = "";
+    private record Card(String operation, String message) {}
+    private final Map<String,Card> latestCards = new HashMap<>();
+
+    private static String category(String op) {
+        return switch (op) {
+            case "/logs", "/delete" -> "logs";
+            case "/generate-alerts", "/alerts", "/delete-alerts" -> "alerts";
+            case "/workload", "/analyze-workload", "/delete-workload" -> "workload";
+            default -> throw new IllegalArgumentException("Unknown operation");
+        };
+    }
+
     private UUID latestBatch;
     private int latestInserted;
     private final AtomicLong logRuns = new AtomicLong(), workloadRuns = new AtomicLong(), errors = new AtomicLong();
@@ -66,8 +78,12 @@ public class Console extends HttpServlet {
             }
             Database.expire(db).forEach((batch,count) -> {
                 workloadCleared += count;
-                if (batch.equals(latestBatch))
+                if (batch.equals(latestBatch)) {
                     workloadResult = "Inserted: " + latestInserted + " · Deleted: " + count + " · Cleanup complete";
+                    var card = latestCards.get("workload");
+                    if (card != null && card.operation().equals("workload"))
+                        latestCards.put("workload", new Card("workload", workloadResult));
+                }
                 action("Deleted " + count + " rows from batch " + batch);
             });
             if (!maintenanceError.isEmpty()) note("Workload maintenance recovered");
@@ -140,6 +156,9 @@ public class Console extends HttpServlet {
         } else {
             var history = Json.createArrayBuilder();
             events.forEach(history::add);
+            var cards = Json.createObjectBuilder();
+            latestCards.values().forEach(card -> cards.add(card.operation(),card.message()));
+            body.add("cards",cards);
             body.add("alertResult",alertResult).add("workloadResult",workloadResult).add("maintenanceError",maintenanceError);
             body.add("last",last).add("activity",history).add("release",release).add("warRelease",warRelease);
         }
@@ -235,6 +254,8 @@ public class Console extends HttpServlet {
             workloadResult = result;
             latestBatch = null;
         }
+        String message = op.equals("/workload") && res.getStatus() < 400 ? workloadResult : result;
+        latestCards.put(category(op), new Card(op.substring(1), message));
         action(result);
         json(res,body.add("message",result));
     }

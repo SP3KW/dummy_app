@@ -27,19 +27,28 @@ release_file=/opt/kubex/conf/release.txt
 [[ -f $cfg && -d /opt/kubex/conf ]] || { echo "Missing $cfg"; exit 1; }
 echo "WildFly PID=$pid unit=$unit account=$account database=$db role=$role"
 
-# Pass the psql files on stdin so postgres need not traverse the caller's home.
-# install.psql includes two sibling scripts. Expand precisely those two lines.
-python3 - <<'PY' | runuser -u postgres -- psql -X -v ON_ERROR_STOP=1 -d "$db" -v app_role="$role" -f -
+# Validate target against the service credentials file before replacing a database.
+port=$(python3 - "$cfg" "$db" "$role" <<'PY'
 from pathlib import Path
-base = Path("database")
-for line in (base / "install.psql").read_text().splitlines():
-    if line in (r"\ir 01-schema.sql", r"\ir 02-grants.sql"):
-        print((base / line.split()[1]).read_text())
-    else:
-        print(line)
+import ipaddress, json, socket, subprocess, sys
+fields = {}
+for line in Path(sys.argv[1]).read_text(encoding="utf-8-sig").splitlines():
+    if line.strip() and not line.lstrip().startswith("#"):
+        key, value = line.split(":", 1)
+        fields[key.strip().lower()] = value.strip()
+if (fields.get("database"), fields.get("user")) != tuple(sys.argv[2:]):
+    sys.exit("Database or login does not match APP_DB_CONFIG")
+local = {e["local"] for a in json.loads(subprocess.check_output(["ip", "-j", "addr"]))
+         for e in a.get("addr_info", [])}
+addresses = {r[4][0] for r in socket.getaddrinfo(fields["host"], None)}
+if not addresses or not all(a in local or ipaddress.ip_address(a).is_loopback for a in addresses):
+    sys.exit("Remote database: run database/install.psql on the target PostgreSQL cluster")
+port = int(fields["port"])
+if not 1 <= port <= 65535:
+    sys.exit("Invalid PostgreSQL port")
+print(port)
 PY
-runuser -u postgres -- psql -X -d "$db" -c '\dt public.workload'
-
+)
 for parent in /opt/kubex /opt/kubex/conf; do
     runuser -u "$account" -- test -x "$parent" || setfacl -m "u:$account:--x" "$parent"
 done
@@ -57,7 +66,13 @@ cmp conf/release.txt "$release_file"
 runuser -u "$account" -- test -r "$release_file"
 install -D -m 0644 deploy/devops-lab.conf "/etc/systemd/system/$unit.d/devops-lab.conf"
 systemctl daemon-reload
-systemctl restart "$unit"
+stage=$(mktemp -d)
+trap 'rm -f -- "$stage"/{install.psql,01-schema.sql,02-grants.sql}; rmdir -- "$stage"' EXIT
+install -m 0644 database/{install.psql,01-schema.sql,02-grants.sql} "$stage/"
+chown postgres "$stage"
+systemctl stop "$unit"
+runuser -u postgres -- psql -X -p "$port" -d postgres -v lab_db="$db" -v app_role="$role" -f "$stage/install.psql"
+systemctl start "$unit"
 for i in {1..30}; do
     if curl -fsS --max-time 5 "$url/health" 2>/dev/null; then
         printf '\n'

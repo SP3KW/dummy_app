@@ -29,7 +29,7 @@ jobs:
           PGUSER: postgres
         run: |
           psql -c 'CREATE ROLE lab_app LOGIN'
-          psql -v app_role=lab_app -f database/install.psql
+          psql -d postgres -v lab_db=lab_ci -v app_role=lab_app -f database/install.psql
           psql -f database/03-sample-alerts.sql
           printf 'Host: 127.0.0.1\nPort: %s\nDatabase: lab_ci\nUser: postgres\nPassword: unused-ci-placeholder\n' "$PGPORT" > "$RUNNER_TEMP/lab.conf"
       - name: Verify and package
@@ -40,10 +40,12 @@ jobs:
           java -version
           ./mvnw -version
           ./mvnw -B clean verify
+          python3 scripts/package-release.py
       - uses: actions/upload-artifact@v4
         with:
           name: dummy-app
           path: |
+            target/*-rocky.zip
             target/dummy-app.war
             conf/release.txt
           if-no-files-found: error
