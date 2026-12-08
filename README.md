@@ -40,3 +40,13 @@ curl -i http://127.0.0.1:8080/dummy-app/health
 Oczekiwany wynik to HTTP 200 oraz Running i Connected. Przy HTTP 503 odczytaj pole database. Jeżeli brakuje APP_DB_CONFIG, zweryfikuj nazwę jednostki systemd i restart usługi. Jeśli proces ma odmowę odczytu mimo ACL, sprawdź uprawnienia katalogów nadrzędnych, sandbox jednostki i odmowy SELinux. Błąd logowania lub brak tabel wymaga odpowiednio sprawdzenia danych logowania albo wykonania instalatora na bazie wskazanej w konfiguracji.
 
 [Pełna instrukcja aplikacji, CI i monitoringu](DEVOPS-LAB.md)
+
+### Konfiguracja działającego WAR-a na Rocky 9
+
+Jeżeli Activity pokazuje brak APP_DB_CONFIG i APP_LOG_DIR, rozpakuj paczkę wydania z katalogami target, conf, database i deploy. Dla bazy i roli o nazwie kubex uruchom z tego katalogu:
+
+```sh
+sudo bash deploy/configure-rocky.sh kubex kubex
+```
+
+Skrypt obsługuje jedną działającą instancję WildFly standalone uruchomioną przez systemd i lokalny PostgreSQL z administracyjnym dostępem użytkownika systemowego postgres. Sprawdza numer aktualnie wdrożonego WAR-a, wykrywa jednostkę i konto JVM, uruchamia instalator tabel, ustawia prawa do konfiguracji i logów, synchronizuje release.txt, restartuje usługę i odpytuje endpoint zdrowia. Restart wyczyści dedykowaną tabelę roboczą. W celu sprawdzenia tabeli w psql użyj `\dt devops_lab.workload`. W pgAdmin odśwież Schemas → devops_lab → Tables.
