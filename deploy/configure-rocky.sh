@@ -10,22 +10,34 @@ for cmd in curl python3 unzip ps setfacl runuser psql systemctl; do command -v "
 war=target/dummy-app.war
 cmp conf/release.txt <(unzip -p "$war" WEB-INF/classes/release.txt)
 release=$(cat conf/release.txt)
-deployed=$(curl -fsS --max-time 20 "$url/api/status" | python3 -c 'import json,sys; print(json.load(sys.stdin)["warRelease"])')
-[[ $deployed == "$release" ]] || { echo "Deployed WAR: $deployed; expected: $release. Check LAB_URL and deployment."; exit 1; }
-
-# Match the running standalone JVM. Refuse ambiguous or unmanaged instances.
+# A retry can start with the service stopped by a previous installer.
 mapfile -t pids < <(ps -C java -o pid=,args= | awk '/[o]rg.jboss.as.standalone/ {print $1}')
-[[ ${#pids[@]} == 1 ]] || { echo "Expected one running WildFly standalone JVM; found ${#pids[@]}. Use the manual configuration in README.md."; exit 1; }
-pid=${pids[0]}
-unit=$(ps -p "$pid" -o unit= | xargs)
-account=$(ps -p "$pid" -o euser:64= | xargs)
-[[ $unit == *.service && $account != root ]] || { echo "Check the systemd unit and non-root WildFly account."; exit 1; }
-systemctl is-active --quiet "$unit"
+unit=${3:-wildfly.service}
+if (( ${#pids[@]} == 1 )); then
+    pid=${pids[0]}
+    unit=$(ps -p "$pid" -o unit= | xargs)
+    account=$(ps -p "$pid" -o euser:64= | xargs)
+    [[ -z ${3:-} || $unit == "$3" ]] || { echo "Running WildFly belongs to $unit, expected $3"; exit 1; }
+    systemctl is-active --quiet "$unit"
+    status=$(curl -fsS --max-time 20 "$url/api/status") || { echo "Cannot verify running WAR at $url/api/status"; exit 1; }
+    deployed=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["warRelease"])' <<<"$status")
+    [[ $deployed == "$release" ]] || { echo "Deployed WAR: $deployed; expected: $release"; exit 1; }
+elif (( ${#pids[@]} == 0 )); then
+    [[ $(systemctl show "$unit" -p LoadState --value) == loaded ]] || { echo "Unknown unit $unit; pass its name as argument 3"; exit 1; }
+    state=$(systemctl show "$unit" -p ActiveState --value)
+    [[ $state == inactive || $state == failed ]] || { echo "$unit is $state; check the WildFly JVM"; exit 1; }
+    account=${4:-$(systemctl show "$unit" -p User --value)}
+    echo "Resuming offline installation for $unit; deployed release will be checked after startup."
+else
+    echo "Multiple WildFly JVMs found; select the instance manually."; exit 1
+fi
+[[ $unit == *.service && -n $account ]] || { echo "Supply the WildFly service and its runtime account as arguments 3 and 4"; exit 1; }
+[[ $(id -u "$account") != 0 ]] && id "$account" >/dev/null || { echo "Expected the existing non-root WildFly account"; exit 1; }
 cfg=/opt/kubex/conf/properties.conf
 logs=/opt/kubex/logs
 release_file=/opt/kubex/conf/release.txt
 [[ -f $cfg && -d /opt/kubex/conf ]] || { echo "Missing $cfg"; exit 1; }
-echo "WildFly PID=$pid unit=$unit account=$account database=$db role=$role"
+echo "WildFly unit=$unit account=$account database=$db role=$role"
 
 # Validate target against the service credentials file before replacing a database.
 port=$(python3 - "$cfg" "$db" "$role" <<'PY'
@@ -71,7 +83,11 @@ trap 'rm -f -- "$stage"/{install.psql,01-schema.sql,02-grants.sql}; rmdir -- "$s
 install -m 0644 database/{install.psql,01-schema.sql,02-grants.sql} "$stage/"
 chown postgres "$stage"
 systemctl stop "$unit"
-runuser -u postgres -- psql -X -p "$port" -d postgres -v lab_db="$db" -v app_role="$role" -f "$stage/install.psql"
+if ! runuser -u postgres -- psql -X -p "$port" -d postgres -v lab_db="$db" -v app_role="$role" -f "$stage/install.psql"; then
+    echo "Installation failed. Read the PostgreSQL error above. Retry from this directory:"
+    printf 'sudo bash deploy/configure-rocky.sh %q %q %q %q\n' "$db" "$role" "$unit" "$account"
+    exit 1
+fi
 systemctl start "$unit"
 for i in {1..30}; do
     if curl -fsS --max-time 5 "$url/health" 2>/dev/null; then

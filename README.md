@@ -21,7 +21,7 @@ Generate logs zapisuje jeden plik o wielkości co najmniej 200 000 000 bajtów, 
 
 ### Pełna instalacja 1.0.5 na Rocky
 
-**Instalator usuwa całą wskazaną bazę PostgreSQL wraz ze wszystkimi schematami i danymi.** Klaster i rola logowania pozostają. Zamknij inne połączenia do bazy (także pgAdmin). Jeśli chcesz zachować dane, wykonaj i zweryfikuj kopię przed wdrożeniem WAR-a. Sam start WAR-a nadal opróżnia obie tabele aplikacji i czyści wygenerowane logi.
+**Instalator usuwa całą wskazaną bazę PostgreSQL wraz ze wszystkimi schematami i danymi.** Klaster i rola logowania pozostają. Instalator rozłącza zwykłe sesje bazy docelowej podczas jej odtwarzania. Jeśli chcesz zachować dane, wykonaj i zweryfikuj kopię przed wdrożeniem WAR-a. Sam start WAR-a nadal opróżnia obie tabele aplikacji i czyści wygenerowane logi.
 
 Rozpakuj ZIP i wykonaj w katalogu wydania:
 
@@ -30,7 +30,7 @@ Rozpakuj ZIP i wykonaj w katalogu wydania:
 sudo bash deploy/configure-rocky.sh kubex kubex
 ```
 
-Przy pierwszym wdrożeniu pomiń --force. Skrypt dla jednej lokalnej instancji WildFly standalone pod systemd ustawia ścieżki oraz prawa, zatrzymuje usługę, odtwarza bazę i uruchamia WildFly. Weryfikuje potem /dummy-app/health i wersję WAR. W razie niepowodzenia SQL usługa pozostaje zatrzymana; odczytaj błąd psql przed ponowieniem. Jeżeli masz już prawidłową konfigurację hosta, możesz oddzielnie uruchomić instalator SQL na właściwym klastrze.
+Przy pierwszym wdrożeniu pomiń --force. Skrypt dla jednej lokalnej instancji WildFly standalone pod systemd ustawia ścieżki oraz prawa, zatrzymuje usługę, odtwarza bazę i uruchamia WildFly. Weryfikuje potem /dummy-app/health i wersję WAR. W razie niepowodzenia SQL usługa pozostaje zatrzymana; odczytaj błąd psql przed ponowieniem. Po błędzie poprzedniego instalatora można wznowić pracę z zatrzymaną usługą, np. `sudo bash deploy/configure-rocky.sh kubex kubex wildfly.service deefes`. Skrypt pomija wówczas początkowe zapytanie HTTP i sprawdza wersję po uruchomieniu. Jeżeli masz już prawidłową konfigurację hosta, możesz oddzielnie uruchomić instalator SQL na właściwym klastrze.
 
 ```bash
 # Zatrzymaj wcześniej klientów bazy. Polecenie wykonuje administrator PostgreSQL.

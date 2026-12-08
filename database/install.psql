@@ -11,7 +11,7 @@ SELECT current_database() = 'postgres'
 \else
 DO $$ BEGIN RAISE EXCEPTION 'Connect to postgres; specify a non-template lab_db and an existing LOGIN app_role'; END $$;
 \endif
-DROP DATABASE IF EXISTS :"lab_db";
+DROP DATABASE IF EXISTS :"lab_db" WITH (FORCE);
 CREATE DATABASE :"lab_db" TEMPLATE template0;
 \connect :lab_db
 BEGIN;
