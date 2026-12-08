@@ -45,7 +45,7 @@ jobs:
         with:
           name: dummy-app
           path: |
-            target/*-rocky.zip
+            target/*-database.zip
             target/dummy-app.war
             conf/release.txt
           if-no-files-found: error

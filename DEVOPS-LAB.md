@@ -96,19 +96,9 @@ gh run download RUN_ID -R SP3KW/dummy_app -n dummy-app -D .\download
 
 W Jenkinsie otwórz ukończony build, pobierz archiwum artefaktów i rozpakuj je. Podaj skryptowi ścieżki do jego `target/dummy-app.war` i `conf/release.txt`. Skrypt sprawdza numer wewnątrz WAR-a, zachowuje wcześniejsze wydania i porównuje SHA-256. Dla 1.0.0 wynik znajdziesz w `C:\Users\PC\Documents\Codex\Dummy_App\1.0.0\dummy-app.war`. Odmienny artefakt o tym samym numerze wymaga nadania nowego wydania.
 
-## 4. Ręczne wdrożenie
+## 4. Wydanie bazy i aplikacji
 
-Skopiuj oba pliki z wybranego builda do katalogu roboczego na Rocky z zachowaniem ścieżek `conf/` i `target/`. W konsoli wdrożeniowej ustaw APP_RELEASE_FILE na tę samą ścieżkę co w usłudze. Przed pierwszym wdrożeniem sprawdź, czy nazwa dummy-app.war jest wolna. Wykonaj:
-
-```sh
-export APP_RELEASE_FILE=/opt/kubex/conf/release.txt
-cmp conf/release.txt <(unzip -p target/dummy-app.war WEB-INF/classes/release.txt) &&
-  sudo install -m 0644 conf/release.txt "$APP_RELEASE_FILE" &&
-  "$JBOSS_HOME/bin/jboss-cli.sh" --connect --command="deploy target/dummy-app.war"
-curl -i http://192.168.0.220:8080/dummy-app/health
-```
-
-Przy planowanej aktualizacji istniejącego wdrożenia dodaj `--force` do polecenia deploy. W razie błędu przywróć poprzednią parę plików. Przy starcie aplikacja czyta zewnętrzny release. Gdy plik jest niedostępny lub błędny, używa numeru z WAR-a. Jeśli numery są różne, pokazuje oba w stopce i wpis w Activity.
+Instalację bazy opisuje [README](README.md). Pakiet bazy powstaje poleceniem `python3 scripts/package-release.py`; WAR oraz odpowiadający mu numer wydania są osobnymi artefaktami dla pipeline’u aplikacji.
 
 ## 5. Jenkins i GitHub Actions
 
