@@ -38,7 +38,7 @@ for line in (base / "install.psql").read_text().splitlines():
     else:
         print(line)
 PY
-runuser -u postgres -- psql -X -d "$db" -c '\dt devops_lab.workload'
+runuser -u postgres -- psql -X -d "$db" -c '\dt public.workload'
 
 for parent in /opt/kubex /opt/kubex/conf; do
     runuser -u "$account" -- test -x "$parent" || setfacl -m "u:$account:--x" "$parent"

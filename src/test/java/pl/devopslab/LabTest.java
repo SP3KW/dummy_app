@@ -53,11 +53,11 @@ class LabTest {
             try {
                 var old = UUID.randomUUID(); var live = UUID.randomUUID();
                 Database.insert(db,old,3); Database.insert(db,live,7);
-                try (var s = db.prepareStatement("UPDATE devops_lab.workload SET expires_at=now()-interval '1 minute' WHERE batch_id=?")) {
+                try (var s = db.prepareStatement("UPDATE public.workload SET expires_at=now()-interval '1 minute' WHERE batch_id=?")) {
                     s.setObject(1,old); s.executeUpdate();
                 }
                 assertEquals(Map.of(old,3),Database.expire(db));
-                try (var s = db.prepareStatement("SELECT count(*) FROM devops_lab.workload WHERE batch_id=?")) {
+                try (var s = db.prepareStatement("SELECT count(*) FROM public.workload WHERE batch_id=?")) {
                     s.setObject(1,live);
                     try (var r = s.executeQuery()) { assertTrue(r.next()); assertEquals(7,r.getInt(1)); }
                 }

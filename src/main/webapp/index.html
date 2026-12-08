@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DEVOPS LAB</title><link rel="stylesheet" href="console.css"><script defer src="console.js"></script></head>
-<body><main><header><h1>DEVOPS LAB</h1><p>Java / WildFly – Internal Operations Testing Console</p></header>
-<section class="status" aria-label="System status"><div><i id="appDot"></i><strong>Application</strong><span id="app">Checking…</span></div><div><i id="dbDot"></i><strong>PostgreSQL</strong><span id="db">Checking…</span></div><div><b class="clock">◷</b><strong>Last action</strong><span id="last">Checking…</span></div></section>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>DEVOPS LAB</title><link rel="stylesheet" href="console.css"><script defer src="console.js?v=1.0.2"></script></head>
+<body><main><header><h1>DEVOPS LAB</h1><p>Java / WildFly â€“ Internal Operations Testing Console</p></header>
+<section class="status" aria-label="System status"><div><i id="appDot"></i><strong>Application</strong><span id="app">Checkingâ€¦</span></div><div><i id="dbDot"></i><strong>PostgreSQL</strong><span id="db">Checkingâ€¦</span></div><div><b class="clock">â—·</b><strong>Last action</strong><span id="last">Checkingâ€¦</span></div></section>
 <section class="cards" aria-label="Operations">
 <article><img src="icon-0.png" alt=""><h2>Generate logs</h2><p>Create application log entries for testing</p><button data-op="logs">Generate logs</button></article>
 <article><img src="icon-1.png" alt=""><h2>Delete logs</h2><p>Remove files from the configured log directory</p><button data-op="delete">Delete logs</button></article>
-<article><img src="icon-2.png" alt=""><h2>Generate workload</h2><p>Insert test data, remove after 60 seconds</p><button data-op="workload">Generate workload</button></article>
-<article><img src="icon-3.png" alt=""><h2>Analyze alerts</h2><p>Count alerts in PostgreSQL</p><button data-op="alerts">Analyze alerts</button></article>
-</section><section class="activity"><h2>Activity</h2><output id="result" aria-live="polite"></output><ul id="history"></ul></section><footer id="release">Release …</footer></main></body></html>
+<article><img src="icon-2.png" alt=""><h2>Generate workload</h2><p>Insert test data, remove after 60 seconds</p><button data-op="workload">Generate workload</button><output id="workloadResult" aria-live="polite"></output></article>
+<article><img src="icon-3.png" alt=""><h2>Analyze alerts</h2><p>Count alerts in PostgreSQL</p><button data-op="alerts">Analyze alerts</button><output id="alertsResult" aria-live="polite"></output></article>
+</section><section class="activity"><h2>Activity</h2><output id="result" aria-live="polite"></output><ul id="history"></ul></section><footer id="release">Release â€¦</footer></main></body></html>

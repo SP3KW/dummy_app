@@ -14,7 +14,7 @@ DO $$ BEGIN RAISE EXCEPTION 'A login role from APP_DB_CONFIG is required'; END $
 \ir 02-grants.sql
 SELECT current_database() AS database, :'app_role' AS app_role,
        has_table_privilege(:'app_role','public.alerts','SELECT') AS read_alerts,
-       has_table_privilege(:'app_role','devops_lab.workload','SELECT') AND
-       has_table_privilege(:'app_role','devops_lab.workload','INSERT') AND
-       has_table_privilege(:'app_role','devops_lab.workload','DELETE') AND
-       has_table_privilege(:'app_role','devops_lab.workload','TRUNCATE') AS workload_access;
+       has_table_privilege(:'app_role','public.workload','SELECT') AND
+       has_table_privilege(:'app_role','public.workload','INSERT') AND
+       has_table_privilege(:'app_role','public.workload','DELETE') AND
+       has_table_privilege(:'app_role','public.workload','TRUNCATE') AS workload_access;

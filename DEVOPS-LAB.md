@@ -47,7 +47,7 @@ psql -d lab_training -f database/03-sample-alerts.sql
 
 Licznik wykonuje `SELECT COUNT(*) FROM public.alerts`. Istniejąca tabela może mieć własne kolumny. Opcjonalny seed zakłada kolumnę `message`. Skrypt 01 oznacza wyłącznie nowo utworzoną tabelę roboczą. Jeśli napotka istniejącą tabelę workload bez znacznika, wycofa transakcję.
 
-**Jedna instancja aplikacji ma wyłączne prawo do danych w `devops_lab.workload`.** Użyj oddzielnej bazy dla drugiej instancji. Po każdym starcie lub redeployu aplikacja sprawdza oznaczenie tabeli pod blokadą i wykonuje `TRUNCATE ONLY devops_lab.workload RESTRICT`, również dla jeszcze aktywnych paczek. Po niedostępności bazy ponawia inicjalizację przed przyjęciem nowego workloadu. Pozostałe tabele nie są objęte resetem. W czasie pracy paczki mają osobne UUID. Jedno polecenie INSERT atomowo zapisuje domyślnie 500 losowych rekordów. Zarządzany executor WildFly co 3 sekundy usuwa paczki, których wszystkie rekordy przekroczyły 60 sekund. Po awarii operacja SQL jest wycofywana przez PostgreSQL i sprzątanie jest ponawiane. Pole Activity pokazuje liczbę usuniętych rekordów i UUID.
+**Jedna instancja aplikacji ma wyłączne prawo do danych w `public.workload`.** Użyj oddzielnej bazy dla drugiej instancji. Po każdym starcie lub redeployu aplikacja sprawdza oznaczenie tabeli pod blokadą i wykonuje `TRUNCATE ONLY public.workload RESTRICT`, również dla jeszcze aktywnych paczek. Po niedostępności bazy ponawia inicjalizację przed przyjęciem nowego workloadu. Pozostałe tabele nie są objęte resetem. W czasie pracy paczki mają osobne UUID. Jedno polecenie INSERT atomowo zapisuje domyślnie 500 losowych rekordów. Zarządzany executor WildFly co 3 sekundy usuwa paczki, których wszystkie rekordy przekroczyły 60 sekund. Po awarii operacja SQL jest wycofywana przez PostgreSQL i sprzątanie jest ponawiane. Pole Activity pokazuje liczbę usuniętych rekordów i UUID.
 
 ## 2. Konfiguracja WildFly na Rocky
 
@@ -132,7 +132,7 @@ GitHub Actions wykonuje build po pushu i pull requeście, przygotowuje tymczasow
 
 ## 6. Obserwacja
 
-`/dummy-app/health` odpytuje bazę przez SELECT 1. HTTP 200 oznacza działające połączenie, a 503 z JSON oznacza, że aplikacja odpowiada, ale baza jest niedostępna. W Zabbixie skonfiguruj item HTTP agent na ten URL, sprawdzaj status HTTP i pole `$.database`. Do obserwacji samego PostgreSQL dołącz szablon PostgreSQL dla używanej wersji agenta i konto monitorujące. Wykresy zapisów i usunięć można też oprzeć na `pg_stat_user_tables.n_tup_ins` i `n_tup_del` dla schematu devops_lab.
+`/dummy-app/health` odpytuje bazę przez SELECT 1. HTTP 200 oznacza działające połączenie, a 503 z JSON oznacza, że aplikacja odpowiada, ale baza jest niedostępna. W Zabbixie skonfiguruj item HTTP agent na ten URL, sprawdzaj status HTTP i pole `$.database`. Do obserwacji samego PostgreSQL dołącz szablon PostgreSQL dla używanej wersji agenta i konto monitorujące. Wykresy zapisów i usunięć można też oprzeć na `pg_stat_user_tables.n_tup_ins` i `n_tup_del` dla public.workload.
 
 Przykładowy wpis do listy scrape_configs Prometheusa:
 

@@ -23,6 +23,9 @@ public class Console extends HttpServlet {
     private final Deque<String> events = new ArrayDeque<>();
     private String last = "Waiting for action", maintenanceError = "", databaseState = "";
     private String release, warRelease;
+    private String alertResult = "", workloadResult = "";
+    private UUID latestBatch;
+    private int latestInserted;
     private final AtomicLong logRuns = new AtomicLong(), workloadRuns = new AtomicLong(), errors = new AtomicLong();
 
     @Override public void init() {
@@ -52,7 +55,11 @@ public class Console extends HttpServlet {
                 initialized = true;
                 note("Dedicated workload table cleared at startup");
             }
-            Database.expire(db).forEach((batch,count) -> action("Cleaned " + count + " rows from batch " + batch));
+            Database.expire(db).forEach((batch,count) -> {
+                if (batch.equals(latestBatch))
+                    workloadResult = "Inserted: " + latestInserted + " · Deleted: " + count + " · Cleanup complete";
+                action("Deleted " + count + " rows from batch " + batch);
+            });
             if (!maintenanceError.isEmpty()) note("Workload maintenance recovered");
             maintenanceError = "";
         } catch (Exception ex) {
@@ -101,7 +108,7 @@ public class Console extends HttpServlet {
             out.println("devopslab_workload_runs_total " + workloadRuns.get());
             out.println("devopslab_errors_total " + errors.get());
             try (var db = Database.open()) {
-                out.println("devopslab_active_workloads " + Database.count(db,"SELECT count(DISTINCT batch_id) FROM devops_lab.workload"));
+                out.println("devopslab_active_workloads " + Database.count(db,"SELECT count(DISTINCT batch_id) FROM public.workload"));
             } catch (Exception ex) { out.println("devopslab_active_workloads NaN"); }
             return;
         }
@@ -113,6 +120,7 @@ public class Console extends HttpServlet {
         } else {
             var history = Json.createArrayBuilder();
             events.forEach(history::add);
+            body.add("alertResult",alertResult).add("workloadResult",workloadResult).add("maintenanceError",maintenanceError);
             body.add("last",last).add("activity",history).add("release",release).add("warRelease",warRelease);
         }
         json(res,body);
@@ -137,6 +145,9 @@ public class Console extends HttpServlet {
                     try (var db = Database.open()) {
                         int n = Database.insert(db,batch,Database.batchSize());
                         workloadRuns.incrementAndGet();
+                        latestBatch = batch;
+                        latestInserted = n;
+                        workloadResult = "Inserted: " + n + " · Deleted: 0 · Cleanup pending";
                         result = "Started batch " + batch + " · " + n + " rows · cleanup in about 60 seconds";
                     }
                 }
@@ -151,6 +162,11 @@ public class Console extends HttpServlet {
             else if (ex instanceof IllegalStateException) result = "Workload unavailable: " + maintenanceError;
             else if (op.equals("/workload") && ex instanceof IllegalArgumentException) result = "Check APP_BATCH_SIZE and database configuration";
             else result = problem(ex);
+        }
+        if (op.equals("/alerts")) alertResult = result;
+        if (op.equals("/workload") && res.getStatus() >= 400) {
+            workloadResult = result;
+            latestBatch = null;
         }
         action(result);
         json(res,Json.createObjectBuilder().add("message",result));

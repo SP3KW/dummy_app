@@ -87,7 +87,7 @@ final class Database {
     }
     static int insert(Connection db, UUID batch, int size) throws SQLException {
         try (var s = db.prepareStatement("""
-            INSERT INTO devops_lab.workload(batch_id,payload,expires_at)
+            INSERT INTO public.workload(batch_id,payload,expires_at)
             SELECT ?,md5(random()::text),statement_timestamp()+interval '60 seconds'
             FROM generate_series(1,?)
             """)) {
@@ -99,9 +99,9 @@ final class Database {
     static Map<UUID,Integer> expire(Connection db) throws SQLException {
         var removed = new LinkedHashMap<UUID,Integer>();
         try (var s = db.createStatement(); var r = s.executeQuery("""
-            WITH expired AS (SELECT batch_id FROM devops_lab.workload GROUP BY batch_id
+            WITH expired AS (SELECT batch_id FROM public.workload GROUP BY batch_id
                 HAVING max(expires_at) <= statement_timestamp()),
-            removed AS (DELETE FROM devops_lab.workload w USING expired e
+            removed AS (DELETE FROM public.workload w USING expired e
                 WHERE w.batch_id=e.batch_id RETURNING w.batch_id)
             SELECT batch_id,count(*) FROM removed GROUP BY batch_id
             """)) {
@@ -112,13 +112,14 @@ final class Database {
     static void reset(Connection db) throws SQLException {
         db.setAutoCommit(false);
         try (var s = db.createStatement()) {
-            s.execute("LOCK TABLE ONLY devops_lab.workload IN ACCESS EXCLUSIVE MODE");
-            try (var r = s.executeQuery("SELECT obj_description('devops_lab.workload'::regclass,'pg_class')")) {
+            s.execute("LOCK TABLE ONLY public.workload IN ACCESS EXCLUSIVE MODE");
+            try (var r = s.executeQuery("SELECT obj_description('public.workload'::regclass,'pg_class')")) {
                 if (!r.next() || !"DEVOPS LAB exclusive scratch v1".equals(r.getString(1)))
                     throw new SQLException("Scratch table marker missing","55000");
             }
-            s.execute("TRUNCATE ONLY devops_lab.workload RESTRICT");
+            s.execute("TRUNCATE ONLY public.workload RESTRICT");
             db.commit();
+            db.setAutoCommit(true);
         } catch (SQLException ex) {
             db.rollback();
             throw ex;
