@@ -53,7 +53,7 @@ public class Console extends HttpServlet {
             if (!initialized) {
                 Database.reset(db);
                 initialized = true;
-                note("Dedicated workload table cleared at startup");
+                note("Alerts and workload cleared at startup");
             }
             Database.expire(db).forEach((batch,count) -> {
                 if (batch.equals(latestBatch))
@@ -67,6 +67,10 @@ public class Console extends HttpServlet {
             if (!message.equals(maintenanceError)) { errors.incrementAndGet(); note("Workload maintenance: " + message); }
             maintenanceError = message;
         }
+    }
+    private void requireInitialized() {
+        if (!initialized) maintain();
+        if (!initialized) throw new IllegalStateException();
     }
     private static String problem(Exception ex) {
         if (ex instanceof Database.ConfigError) return ex.getMessage();
@@ -131,16 +135,38 @@ public class Console extends HttpServlet {
         if (!"1".equals(req.getHeader("X-Lab-Action"))) { res.sendError(403); return; }
         String op = req.getPathInfo();
         String result;
+        var body = Json.createObjectBuilder();
+        Long after = null;
+        if (req.getParameter("after") != null) {
+            try { after = Long.valueOf(req.getParameter("after")); }
+            catch (NumberFormatException ex) { res.setStatus(400); json(res, body.add("message","Invalid record cursor")); return; }
+        }
         try {
             switch (op) {
                 case "/logs" -> { result = LogFiles.generate(); logRuns.incrementAndGet(); }
                 case "/delete" -> result = LogFiles.delete();
-                case "/alerts" -> {
-                    try (var db = Database.open()) { result = "Found " + Database.count(db,"SELECT COUNT(*) FROM public.alerts") + " alerts"; }
+                case "/alerts", "/analyze-workload" -> {
+                    requireInitialized();
+                    boolean alerts = op.equals("/alerts");
+                    var browser = alerts ? RecordBrowser.ALERTS : RecordBrowser.WORKLOAD;
+                    try (var db = Database.open()) {
+                        long total = browser.page(db, after, body);
+                        result = "Found " + total + (alerts ? " alerts" : " workload records");
+                    }
+                }
+                case "/generate-alerts" -> {
+                    requireInitialized();
+                    try (var db = Database.open(); var s = db.createStatement()) {
+                        int n = s.executeUpdate("""
+                            INSERT INTO public.alerts(message)
+                            SELECT 'DEVOPS LAB test alert ' || i || ' / ' || gen_random_uuid()
+                            FROM generate_series(1,5000) AS i
+                            """);
+                        result = "Inserted " + n + " alerts";
+                    }
                 }
                 case "/workload" -> {
-                    if (!initialized) { maintain(); }
-                    if (!initialized) throw new IllegalStateException();
+                    requireInitialized();
                     UUID batch = UUID.randomUUID();
                     try (var db = Database.open()) {
                         int n = Database.insert(db,batch,Database.batchSize());
@@ -159,7 +185,7 @@ public class Console extends HttpServlet {
             if (op.equals("/logs") || op.equals("/delete"))
                 result = ex instanceof Database.ConfigError || (ex.getMessage()!=null && ex.getMessage().startsWith("Deleted "))
                     ? ex.getMessage() : "WildFly needs a writable, accessible directory at APP_LOG_DIR";
-            else if (ex instanceof IllegalStateException) result = "Workload unavailable: " + maintenanceError;
+            else if (ex instanceof IllegalStateException) result = "Database initialization: " + maintenanceError;
             else if (op.equals("/workload") && ex instanceof IllegalArgumentException) result = "Check APP_BATCH_SIZE and database configuration";
             else result = problem(ex);
         }
@@ -169,6 +195,6 @@ public class Console extends HttpServlet {
             latestBatch = null;
         }
         action(result);
-        json(res,Json.createObjectBuilder().add("message",result));
+        json(res,body.add("message",result));
     }
 }

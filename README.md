@@ -1,8 +1,12 @@
 # dummy_app
 
-## Uruchomienie wersji 1.0.2 na Rocky
+## Uruchomienie wersji 1.0.3 na Rocky
 
-### Aktualizacja działającej wersji 1.0.1
+**Start lub redeploy 1.0.3 opróżnia public.alerts oraz public.workload w jednej transakcji.** Zrób kopię alertów przed aktualizacją, jeśli potrzebujesz zachować ich historię. Po niedostępności bazy aplikacja ponawia inicjalizację przed przyjęciem operacji bazodanowych.
+
+Generate alerts dodaje dokładnie 5000 testowych komunikatów na kliknięcie. Analyze alerts i Analyze workload pokazują pierwsze 20 rekordów w kolejności rosnącego ID. Show more dopisuje kolejne 20 rekordów. Każda lista ma własny przycisk i kursor. Nowe kliknięcie Analyze odczytuje listę od początku. Rekordy workloadu pozostają w bazie około minuty.
+
+### Aktualizacja działającej wersji 1.0.2
 
 Z katalogu rozpakowanego wydania wdróż WAR i uruchom konfigurację dla lokalnej bazy i roli. Podstaw ścieżkę do CLI z własnej instalacji WildFly. Wykonaj w oknie restartu. Do zakończenia instalacji SQL nowy WAR może sygnalizować brak public.workload.
 
@@ -11,7 +15,7 @@ Z katalogu rozpakowanego wydania wdróż WAR i uruchom konfigurację dla lokalne
 sudo bash deploy/configure-rocky.sh kubex kubex
 ```
 
-Instalator tworzy public.workload obok public.alerts. Jeśli istnieje oznaczona tabela labu z poprzedniej wersji, przenosi ją do public. Konflikt z istniejącą tabelą innej aplikacji zatrzymuje instalację. Przy uruchomieniu WAR czyści własną tabelę roboczą. W pgAdmin odśwież public → Tables. Analyze alerts pokazuje wynik COUNT(*) pod przyciskiem, również dla zera. Generate workload pokazuje liczbę wstawionych oraz usuniętych wierszy ostatniej paczki. Po odświeżeniu strony panel pobiera wynik z działającej aplikacji.
+Instalator tworzy public.workload obok public.alerts. Jeśli istnieje oznaczona tabela labu z poprzedniej wersji, przenosi ją do public. Konflikt z istniejącą tabelą innej aplikacji zatrzymuje instalację. Przy uruchomieniu WAR czyści obie tabele. W pgAdmin odśwież public → Tables. Analyze alerts pokazuje wynik COUNT(*) pod przyciskiem, również dla zera. Generate workload pokazuje liczbę wstawionych oraz usuniętych wierszy ostatniej paczki. Po odświeżeniu strony panel pobiera wynik z działającej aplikacji.
 
 ### Konfiguracja ręczna
 

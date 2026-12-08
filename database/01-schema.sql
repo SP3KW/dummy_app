@@ -24,5 +24,7 @@ BEGIN
         RAISE EXCEPTION 'Existing workload table belongs to another application';
     END IF;
 END $$;
+ALTER TABLE public.workload ADD COLUMN IF NOT EXISTS id bigint GENERATED ALWAYS AS IDENTITY;
+CREATE UNIQUE INDEX IF NOT EXISTS workload_record_id ON public.workload(id);
 CREATE INDEX IF NOT EXISTS workload_batch_expiry ON public.workload(batch_id,expires_at);
 COMMIT;

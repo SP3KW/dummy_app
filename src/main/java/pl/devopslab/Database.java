@@ -117,7 +117,10 @@ final class Database {
                 if (!r.next() || !"DEVOPS LAB exclusive scratch v1".equals(r.getString(1)))
                     throw new SQLException("Scratch table marker missing","55000");
             }
-            s.execute("TRUNCATE ONLY public.workload RESTRICT");
+            // An incomplete schema upgrade must leave both tables intact.
+            s.executeQuery("SELECT id, message FROM public.alerts LIMIT 0").close();
+            s.executeQuery("SELECT id FROM public.workload LIMIT 0").close();
+            s.execute("TRUNCATE ONLY public.alerts, ONLY public.workload RESTRICT");
             db.commit();
             db.setAutoCommit(true);
         } catch (SQLException ex) {
