@@ -1,12 +1,25 @@
 # dummy_app
 
-## Uruchomienie wersji 1.0.3 na Rocky
+## Uruchomienie wersji 1.0.4 na Rocky
 
-**Start lub redeploy 1.0.3 opróżnia public.alerts oraz public.workload w jednej transakcji.** Zrób kopię alertów przed aktualizacją, jeśli potrzebujesz zachować ich historię. Po niedostępności bazy aplikacja ponawia inicjalizację przed przyjęciem operacji bazodanowych.
+**Start lub redeploy 1.0.4 opróżnia public.alerts oraz public.workload w jednej transakcji.** Zrób kopię alertów przed aktualizacją, jeśli potrzebujesz zachować ich historię. Po niedostępności bazy aplikacja ponawia inicjalizację przed przyjęciem operacji bazodanowych.
 
-Generate alerts dodaje dokładnie 5000 testowych komunikatów na kliknięcie. Analyze alerts i Analyze workload pokazują pierwsze 20 rekordów w kolejności rosnącego ID. Show more dopisuje kolejne 20 rekordów. Każda lista ma własny przycisk i kursor. Nowe kliknięcie Analyze odczytuje listę od początku. Rekordy workloadu pozostają w bazie około minuty.
+Generate alerts dodaje dokładnie 50 000 testowych komunikatów na kliknięcie. Analyze alerts i Analyze workload pokazują pierwsze 20 rekordów w kolejności rosnącego ID. Show more dopisuje kolejne 20 rekordów. Każda lista ma własny przycisk i kursor. Nowe kliknięcie Analyze odczytuje listę od początku. Rekordy workloadu pozostają w bazie około minuty.
 
-### Aktualizacja działającej wersji 1.0.2
+Generate workload domyślnie dodaje 50 000 rekordów. Własne ustawienie APP_BATCH_SIZE w JVM lub usłudze nadpisuje domyślną wartość. Delete alerts i Delete workload opróżniają oddzielnie wskazaną tabelę przez TRUNCATE i zwracają liczbę usuniętych rekordów. Po minucie nadal działa automatyczne sprzątanie paczek workloadu.
+
+Generate logs zapisuje jeden plik o wielkości co najmniej 200 000 000 bajtów, dopełnia ostatni wiersz i synchronizuje zapis z urządzeniem. Kolejne kliknięcia tworzą kolejne pliki. Start WAR-a usuwa zwykłe pliki o nazwach generowanych przez aplikację (devops-lab-UUID.log). Ręczne Delete logs nadal usuwa wszystkie zwykłe pliki w dedykowanym katalogu.
+
+### Obserwacja serii testowej
+
+| Narzędzie | Co obserwować |
+|---|---|
+| Prometheus / Grafana | Na /dummy-app/metrics nowe liczniki: devopslab_log_bytes_written_total, devopslab_alert_rows_inserted_total, devopslab_workload_rows_inserted_total oraz odpowiednie liczniki rows_cleared_total. Obejmują udane operacje w bieżącym uruchomieniu, łącznie z czasowym sprzątaniem workloadu. Reset startowy rozpoczyna nową serię. |
+| Grafana / host | Zestaw increase(devopslab_log_bytes_written_total[5m]) oraz devopslab_last_log_write_seconds z rate(node_disk_written_bytes_total[1m]) dla urządzenia z katalogiem logów. Licznik aplikacji rejestruje również zapis krótszy od interwału próbkowania. |
+| Zabbix / PostgreSQL | Na tym samym przedziale sprawdź wolne miejsce osobno dla katalogu logów i PGDATA. Zbieraj pg_stat_wal.wal_bytes oraz pg_total_relation_size('public.workload') i pg_total_relation_size('public.alerts'). Rozdziel wykresy INSERT, sprzątania po minucie i ręcznego TRUNCATE. |
+| Kibana / Loki | Po skonfigurowaniu kolektora grupuj wpisy według poziomu i czasu; filtruj jeden przebieg według pola run_id. seq rośnie od 1 w obrębie pliku. Zachowaj run_id jako pole wyszukiwania, aby nie mnożyć etykiet Prometheusa lub Loki. |
+
+### Aktualizacja działającej wersji 1.0.3
 
 Z katalogu rozpakowanego wydania wdróż WAR i uruchom konfigurację dla lokalnej bazy i roli. Podstaw ścieżkę do CLI z własnej instalacji WildFly. Wykonaj w oknie restartu. Do zakończenia instalacji SQL nowy WAR może sygnalizować brak public.workload.
 

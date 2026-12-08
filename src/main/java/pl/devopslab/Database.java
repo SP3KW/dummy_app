@@ -81,8 +81,8 @@ final class Database {
     }
     static int batchSize() {
         var size = setting("APP_BATCH_SIZE");
-        int n = size == null ? 500 : Integer.parseInt(size);
-        if (n < 1 || n > 10000) throw new IllegalArgumentException("Invalid APP_BATCH_SIZE");
+        int n = size == null ? 50_000 : Integer.parseInt(size);
+        if (n < 1 || n > 50_000) throw new IllegalArgumentException("Invalid APP_BATCH_SIZE");
         return n;
     }
     static int insert(Connection db, UUID batch, int size) throws SQLException {

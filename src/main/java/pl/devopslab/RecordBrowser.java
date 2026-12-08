@@ -16,6 +16,20 @@ enum RecordBrowser {
         this.columns = columns;
     }
 
+    long clear(Connection db) throws SQLException {
+        db.setAutoCommit(false);
+        try (var stmt = db.createStatement()) {
+            stmt.execute("LOCK TABLE ONLY " + table + " IN ACCESS EXCLUSIVE MODE");
+            long count = Database.count(db, "SELECT count(*) FROM ONLY " + table);
+            stmt.execute("TRUNCATE ONLY " + table + " RESTRICT");
+            db.commit();
+            return count;
+        } catch (SQLException ex) {
+            db.rollback();
+            throw ex;
+        }
+    }
+
     long page(Connection db, Long after, JsonObjectBuilder response) throws SQLException {
         db.setTransactionIsolation(Connection.TRANSACTION_REPEATABLE_READ);
         db.setAutoCommit(false);

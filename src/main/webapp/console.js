@@ -51,6 +51,9 @@ function showRecords(op, page, append) {
 document.querySelectorAll('button').forEach(button => button.addEventListener('click', async () => {
   if (busy) return;
   if (button.dataset.op === 'delete' && !confirm('Delete all regular files directly inside the configured log directory?')) return;
+  const deletes = {'delete-alerts':'alerts', 'delete-workload':'analyze-workload'};
+  const cleared = deletes[button.dataset.op];
+  if (cleared && !confirm('Clear all rows from public.' + button.dataset.op.slice(7) + '?')) return;
   busy = true;
   ++revision;
   const display = text => {
@@ -67,6 +70,8 @@ document.querySelectorAll('button').forEach(button => button.addEventListener('c
     const response = await fetch('api/' + button.dataset.op + suffix, {method:'POST',headers:{'X-Lab-Action':'1'}});
     const data = await response.json();
     display(data.message);
+    if (response.ok && cleared && !el(cleared + '-panel').hidden)
+      showRecords(cleared, {rows:[], total:0, next:null}, false);
     if (response.ok && Array.isArray(data.rows)) showRecords(button.dataset.op, data, append);
   } catch { display('Response unavailable. Check Activity before retrying.'); }
   await refresh();

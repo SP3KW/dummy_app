@@ -28,6 +28,9 @@ public class Console extends HttpServlet {
     private int latestInserted;
     private final AtomicLong logRuns = new AtomicLong(), workloadRuns = new AtomicLong(), errors = new AtomicLong();
 
+    private long logBytes, alertRows, workloadRows, alertsCleared, workloadCleared;
+    private double lastLogSeconds;
+
     @Override public void init() {
         try (var in = Console.class.getResourceAsStream("/release.txt")) {
             warRelease = new String(Objects.requireNonNull(in).readAllBytes(),StandardCharsets.UTF_8).strip();
@@ -40,6 +43,12 @@ public class Console extends HttpServlet {
             release = external;
             if (!release.equals(warRelease)) note("Release mismatch: server " + release + ", WAR " + warRelease);
         } catch (Exception ex) { note("Using embedded WAR release " + warRelease); }
+        try {
+            note("Startup log cleanup: " + LogFiles.delete(true));
+        } catch (Exception ex) {
+            errors.incrementAndGet();
+            note("Startup log cleanup failed: check APP_LOG_DIR and permissions");
+        }
         timer = scheduler.scheduleWithFixedDelay(this::maintain,0,3,TimeUnit.SECONDS);
     }
     @Override public void destroy() { if (timer != null) timer.cancel(false); }
@@ -56,6 +65,7 @@ public class Console extends HttpServlet {
                 note("Alerts and workload cleared at startup");
             }
             Database.expire(db).forEach((batch,count) -> {
+                workloadCleared += count;
                 if (batch.equals(latestBatch))
                     workloadResult = "Inserted: " + latestInserted + " · Deleted: " + count + " · Cleanup complete";
                 action("Deleted " + count + " rows from batch " + batch);
@@ -110,6 +120,12 @@ public class Console extends HttpServlet {
             var out = res.getWriter();
             out.println("devopslab_log_runs_total " + logRuns.get());
             out.println("devopslab_workload_runs_total " + workloadRuns.get());
+            out.println("devopslab_log_bytes_written_total " + logBytes);
+            out.println("devopslab_last_log_write_seconds " + lastLogSeconds);
+            out.println("devopslab_alert_rows_inserted_total " + alertRows);
+            out.println("devopslab_workload_rows_inserted_total " + workloadRows);
+            out.println("devopslab_alert_rows_cleared_total " + alertsCleared);
+            out.println("devopslab_workload_rows_cleared_total " + workloadCleared);
             out.println("devopslab_errors_total " + errors.get());
             try (var db = Database.open()) {
                 out.println("devopslab_active_workloads " + Database.count(db,"SELECT count(DISTINCT batch_id) FROM public.workload"));
@@ -143,7 +159,30 @@ public class Console extends HttpServlet {
         }
         try {
             switch (op) {
-                case "/logs" -> { result = LogFiles.generate(); logRuns.incrementAndGet(); }
+                case "/logs" -> {
+                    long start = System.nanoTime();
+                    var run = LogFiles.generate(LogFiles.TARGET_BYTES);
+                    lastLogSeconds = (System.nanoTime() - start) / 1e9;
+                    logBytes += run.bytes();
+                    logRuns.incrementAndGet();
+                    result = "Generated " + run.bytes() + " bytes · " + run.entries() + " entries · " + run.file();
+                }
+                case "/delete-alerts", "/delete-workload" -> {
+                    requireInitialized();
+                    boolean alerts = op.equals("/delete-alerts");
+                    try (var db = Database.open()) {
+                        long n = (alerts ? RecordBrowser.ALERTS : RecordBrowser.WORKLOAD).clear(db);
+                        result = "Deleted " + n + (alerts ? " alerts" : " workload records");
+                        if (alerts) {
+                            alertsCleared += n;
+                            alertResult = "Found 0 alerts";
+                        } else {
+                            workloadCleared += n;
+                            latestBatch = null;
+                            workloadResult = result;
+                        }
+                    }
+                }
                 case "/delete" -> result = LogFiles.delete();
                 case "/alerts", "/analyze-workload" -> {
                     requireInitialized();
@@ -160,8 +199,9 @@ public class Console extends HttpServlet {
                         int n = s.executeUpdate("""
                             INSERT INTO public.alerts(message)
                             SELECT 'DEVOPS LAB test alert ' || i || ' / ' || gen_random_uuid()
-                            FROM generate_series(1,5000) AS i
+                            FROM generate_series(1,50000) AS i
                             """);
+                        alertRows += n;
                         result = "Inserted " + n + " alerts";
                     }
                 }
@@ -171,6 +211,7 @@ public class Console extends HttpServlet {
                     try (var db = Database.open()) {
                         int n = Database.insert(db,batch,Database.batchSize());
                         workloadRuns.incrementAndGet();
+                        workloadRows += n;
                         latestBatch = batch;
                         latestInserted = n;
                         workloadResult = "Inserted: " + n + " · Deleted: 0 · Cleanup pending";

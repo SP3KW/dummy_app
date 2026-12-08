@@ -3,3 +3,5 @@
 @media(min-width:951px){.cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .operation-icon{position:relative;display:inline-flex}.operation-icon b{position:absolute;bottom:0;right:-.2rem;background:#172330;color:#31deec;border:2px solid currentColor;border-radius:50%;font:700 1.25rem/1.1 Arial;width:1.55rem;text-align:center}
 .table-wrap{overflow:auto;max-height:23rem}.records table{border-collapse:collapse;width:100%;text-align:left}.records th,.records td{padding:.5rem .75rem;border-bottom:1px solid #35495a}.records th{position:sticky;top:0;background:#172330}.records p{margin:.65rem 0}.records button{width:auto;padding:.45rem 1.1rem;font-size:1rem;margin-top:.7rem}[hidden]{display:none!important}
+
+button[data-op^="delete"]{background:#f8bc54}@media(min-width:1200px){.cards{grid-template-columns:repeat(4,minmax(0,1fr))}}

@@ -47,20 +47,20 @@ psql -d lab_training -f database/03-sample-alerts.sql
 
 Licznik wykonuje `SELECT COUNT(*) FROM public.alerts`. Istniejąca tabela może mieć własne kolumny. Opcjonalny seed zakłada kolumnę `message`. Skrypt 01 oznacza wyłącznie nowo utworzoną tabelę roboczą. Jeśli napotka istniejącą tabelę workload bez znacznika, wycofa transakcję.
 
-**Jedna instancja aplikacji ma wyłączne prawo do danych w `public.workload`.** Użyj oddzielnej bazy dla drugiej instancji. Po każdym starcie lub redeployu aplikacja sprawdza oznaczenie tabeli pod blokadą i wykonuje `TRUNCATE ONLY public.alerts, ONLY public.workload RESTRICT`, również dla jeszcze aktywnych paczek. Po niedostępności bazy ponawia inicjalizację przed przyjęciem nowego workloadu. Pozostałe tabele nie są objęte resetem. W czasie pracy paczki mają osobne UUID. Jedno polecenie INSERT atomowo zapisuje domyślnie 500 losowych rekordów. Zarządzany executor WildFly co 3 sekundy usuwa paczki, których wszystkie rekordy przekroczyły 60 sekund. Po awarii operacja SQL jest wycofywana przez PostgreSQL i sprzątanie jest ponawiane. Pole Activity pokazuje liczbę usuniętych rekordów i UUID.
+**Jedna instancja aplikacji ma wyłączne prawo do danych w `public.workload`.** Użyj oddzielnej bazy dla drugiej instancji. Po każdym starcie lub redeployu aplikacja sprawdza oznaczenie tabeli pod blokadą i wykonuje `TRUNCATE ONLY public.alerts, ONLY public.workload RESTRICT`, również dla jeszcze aktywnych paczek. Po niedostępności bazy ponawia inicjalizację przed przyjęciem nowego workloadu. Pozostałe tabele nie są objęte resetem. W czasie pracy paczki mają osobne UUID. Jedno polecenie INSERT atomowo zapisuje domyślnie 50 000 losowych rekordów. Zarządzany executor WildFly co 3 sekundy usuwa paczki, których wszystkie rekordy przekroczyły 60 sekund. Po awarii operacja SQL jest wycofywana przez PostgreSQL i sprzątanie jest ponawiane. Pole Activity pokazuje liczbę usuniętych rekordów i UUID.
 
 ## 2. Konfiguracja WildFly na Rocky
 
 Skopiuj format z `conf/properties.example.conf`. W rzeczywistym pliku zachowaj adres hosta bazy, port, nazwę bazy, rolę i hasło. Parser UTF-8 dzieli wiersz przy pierwszym dwukropku. Obsługuje spacje, puste wiersze i pełnowierszowe komentarze zaczynające się od `#`. Wartości są literalne, bez cudzysłowów.
 
-W `sudo systemctl edit wildfly` dodaj poniższe ustawienia. Właściwości JVM o identycznych nazwach mają pierwszeństwo. `APP_BATCH_SIZE` przyjmuje liczby 1–10000.
+W `sudo systemctl edit wildfly` dodaj poniższe ustawienia. Właściwości JVM o identycznych nazwach mają pierwszeństwo. `APP_BATCH_SIZE` przyjmuje liczby 1–50000.
 
 ```ini
 [Service]
 Environment=APP_DB_CONFIG=/opt/kubex/conf/properties.conf
 Environment=APP_LOG_DIR=/opt/kubex/logs
 Environment=APP_RELEASE_FILE=/opt/kubex/conf/release.txt
-Environment=APP_BATCH_SIZE=500
+Environment=APP_BATCH_SIZE=50000
 ```
 
 Plik właściciela deefes z prawami 600 wymaga jawnego nadania odczytu kontu usługi. Przykład ACL dla konta wildfly poniżej. Zweryfikuj rzeczywiste konto jednostki, prawo przejścia przez wszystkie katalogi nadrzędne i kontekst SELinux. Pozostaw konfigurację bazy zapisywalną wyłącznie dla administratora lub właściciela.
@@ -76,7 +76,7 @@ sudo systemctl daemon-reload
 sudo systemctl restart wildfly
 ```
 
-Delete logs usuwa **wszystkie zwykłe pliki** bezpośrednio w APP_LOG_DIR, również pliki o innych nazwach. Ustaw rzeczywisty katalog bez dowiązań, z zaufanymi katalogami nadrzędnymi. Zachowuje podkatalogi i linki. Generate logs zapisuje 30 wpisów UTF-8 w osobnym pliku. Każdy wiersz zawiera czas UTC, TEST, poziom i opis.
+Delete logs usuwa **wszystkie zwykłe pliki** bezpośrednio w APP_LOG_DIR, również pliki o innych nazwach. Ustaw rzeczywisty katalog bez dowiązań, z zaufanymi katalogami nadrzędnymi. Zachowuje podkatalogi i linki. Generate logs zapisuje około 200 MB wpisów UTF-8 w osobnym pliku. Każdy wiersz zawiera czas UTC, TEST, poziom i opis.
 
 ## 3. Build, numer wydania i dystrybucja
 

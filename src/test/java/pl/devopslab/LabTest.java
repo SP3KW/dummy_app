@@ -25,15 +25,18 @@ class LabTest {
     }
     @Test void logsStayWithinDirectory() throws Exception {
         System.setProperty("APP_LOG_DIR",temp.toString());
-        LogFiles.generate();
+        var run = LogFiles.generate(32768);
+        assertTrue(run.bytes() >= 8192);
         try (var files = Files.list(temp)) {
             var lines = Files.readAllLines(files.findFirst().orElseThrow());
-            assertEquals(30,lines.size());
+            assertEquals(run.entries(),lines.size());
             for (var level : List.of("INFO","WARN","ERROR")) assertTrue(lines.stream().anyMatch(l->l.contains(" TEST "+level)));
         }
         Path nested = Files.writeString(Files.createDirectory(temp.resolve("nested")).resolve("keep"),"keep");
         Files.createFile(temp.resolve("other.log"));
-        assertEquals("Deleted 2 log files",LogFiles.delete());
+        assertEquals("Deleted 1 log files",LogFiles.delete(true));
+        assertTrue(Files.exists(temp.resolve("other.log")));
+        assertEquals("Deleted 1 log files",LogFiles.delete());
         assertTrue(Files.exists(nested));
     }
     @Test void symlinkIsPreserved() throws Exception {
